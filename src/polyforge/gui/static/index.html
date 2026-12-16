@@ -147,7 +147,8 @@
 
   <section class="panel">
     <h2>Known templates</h2>
-    <div class="tmpl-list" id="template-list">loading...</div>
+    <button type="button" id="refresh-templates">Reload templates</button>
+    <div class="tmpl-list" role="status" id="template-list">loading...</div>
   </section>
 
 </main>
@@ -177,18 +178,34 @@ const SECTION_TYPE_LABELS = ["0 = cylinder", "1 = cone", "2 = taper (eased)", "3
 
 async function api(path, opts) {
   const res = await fetch(path, opts);
-  const body = await res.json();
-  if (!res.ok) throw new Error(body.error || res.statusText);
+  const json = /application\/(?:[\w.-]+\+)?json\b/i.test(res.headers.get("content-type") || "");
+  if (!res.ok) {
+    const detail = json ? await res.json().catch(() => null) : null;
+    throw new Error("HTTP " + res.status + (detail?.error ? " — " + detail.error : ""));
+  }
+  if (!json) throw new Error("Expected a JSON response from the local API.");
+  const body = await res.json().catch(() => null);
+  if (body === null) throw new Error("Empty or invalid JSON response.");
   return body;
 }
 
 function setMsg(el, text, kind) {
+  if (kind === "err") {
+    el.replaceChildren();
+    const message = document.createElement("div");
+    message.className = "msg err";
+    message.textContent = text;
+    el.append(message);
+    return;
+  }
   el.innerHTML = text ? `<div class="msg ${kind}">${text}</div>` : "";
 }
 
 // ---- Ollama status ----
 async function refreshOllama(autoStart) {
   $("ollama-summary").textContent = "checking...";
+  $("ollama-models").textContent = "";
+  $("model").replaceChildren();
   $("ollama-dot").className = "dot";
   try {
     const s = await api(`/api/ollama/status?auto_start=${autoStart ? 1 : 0}`);
@@ -226,7 +243,16 @@ $("engine").onchange = () => {
 
 // ---- Templates browser ----
 async function loadTemplates() {
+  const button = $("refresh-templates");
+  button.disabled = true;
+  $("template-list").textContent = "Loading templates…";
+  try {
   const list = await api("/api/templates");
+  if (!Array.isArray(list)) throw new Error("Invalid template list.");
+  if (!list.length) {
+    $("template-list").textContent = "No templates available.";
+    return;
+  }
   $("template-list").innerHTML = list.map(t => `
     <details>
       <summary><strong>${t.key}</strong> -- ${t.title}</summary>
@@ -237,7 +263,13 @@ async function loadTemplates() {
       </table>
       <div class="muted">backends: ${t.backends.join(", ")}</div>
     </details>`).join("");
+  } catch (e) {
+    $("template-list").textContent = "Templates unavailable: " + e.message;
+  } finally {
+    button.disabled = false;
+  }
 }
+$("refresh-templates").onclick = loadTemplates;
 
 // ---- Design / generate ----
 function paramCell(key, value) {
