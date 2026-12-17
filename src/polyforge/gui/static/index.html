@@ -412,8 +412,25 @@ $("export-btn").onclick = async () => {
   }
 };
 
-refreshOllama(false);
-loadTemplates();
+function readonlyExample(){
+ const out=document.createElement('section');
+ out.style='max-width:740px;margin:8vh auto;padding:24px;background:#142c36;color:white';
+ out.innerHTML=`<h1>Offline · 只读壁架模板</h1>
+ <p>本地服务未连接。此处仅演示长度、深度与高度如何映射到结构，无法导出。</p>
+ <select aria-label="尺寸示例"><option>200 × 150 × 60 mm</option><option>120 × 90 × 45 mm</option></select>
+ <svg viewBox="0 0 390 245" style="width:100%"><g fill="#68cfbb" stroke="white"></g></svg>
+ <output></output><p>运行本地服务后，打开终端显示的 HTTP 地址。</p>`;
+ document.body.replaceChildren(out);
+ const pick=out.querySelector('select');
+ pick.onchange=()=>{
+  const [x,y,z]=pick.selectedIndex?[120,90,45]:[200,150,60];
+  out.querySelector('g').innerHTML=`<path d="M25 195h${x}l${y*.7} ${-y*.5}h-${x}Z"/><path fill="#447f94" d="M${25+y*.7} ${195-y*.5}v-${z}h${x}v${z}Z"/>`;
+  out.querySelector('output').textContent=`宽 ${x} · 深 ${y} · 背板高 ${z} mm`;
+ };
+ pick.onchange();
+}
+if(location.protocol==='file:')readonlyExample();
+else fetch('/').then(r=>{if(!r.ok)throw Error();refreshOllama(false);loadTemplates();}).catch(readonlyExample);
 </script>
 </body>
 </html>
